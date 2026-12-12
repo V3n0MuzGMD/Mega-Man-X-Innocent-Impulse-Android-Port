@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Juntar as partes do projeto
+        run: |
+          for f in parte-*.zip; do unzip -q -o "$f"; done
+          test -f MMXII-Android/app/build.gradle
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar o APK
+        working-directory: MMXII-Android
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Renomear
+        run: cp MMXII-Android/app/build/outputs/apk/release/app-release.apk MMXII-v0.3-A166M.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MMXII-A166M-apk
+          path: MMXII-v0.3-A166M.apk
+          compression-level: 0
+
+      - name: Publicar em Releases (download direto do .apk)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" MMXII-v0.3-A166M.apk \
+            --target "${{ github.sha }}" \
+            --title "MMXII v0.3 - build ${{ github.run_number }}" \
+            --notes "APK assinado para o Galaxy A16 5G (SM-A166M)."
